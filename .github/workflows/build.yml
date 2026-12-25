@@ -1,0 +1,68 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install XcodeGen
+      run: brew install xcodegen
+
+    - name: Generate project.yml
+      run: |
+        cat << 'EOF' > project.yml
+        name: V6EngineSynth
+        options:
+          bundleIdPrefix: com.custom
+        targets:
+          V6EngineSynth:
+            type: application
+            platform: iOS
+            deploymentTarget: "16.0"
+            sources:
+              - ContentView.swift
+              - V6EngineApp.swift
+            settings:
+              base:
+                PRODUCT_BUNDLE_IDENTIFIER: com.custom.v6enginesynth
+                INFOPLIST_KEY_UIBackgroundModes: audio
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+                CODE_SIGNING_ALLOWED: NO
+                CODE_SIGNING_REQUIRED: NO
+                CODE_SIGN_IDENTITY: ""
+        EOF
+
+    - name: Generate Xcode Project
+      run: xcodegen generate
+
+    - name: Build .app
+      run: |
+        xcodebuild -project V6EngineSynth.xcodeproj \
+          -scheme V6EngineSynth \
+          -configuration Release \
+          -sdk iphoneos \
+          -derivedDataPath build \
+          CODE_SIGN_IDENTITY="" \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGNING_ALLOWED=NO
+
+    - name: Package .ipa
+      run: |
+        mkdir -p Payload
+        cp -r build/Build/Products/Release-iphoneos/V6EngineSynth.app Payload/
+        zip -r V6EngineSynth.ipa Payload
+
+    - name: Upload IPA Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: V6EngineSynth-IPA
+        path: V6EngineSynth.ipa
